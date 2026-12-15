@@ -197,7 +197,10 @@ export default async function AppShell({
             orders.
           </div>
         ) : null}
-        <PopupModal items={popupNotifications} />
+        <PopupModal
+          items={popupNotifications}
+          pollEnabled={isLoggedIn && !isAdmin}
+        />
         {children}
       </main>
       <footer>Hostel Group Orders · Campus Group Delivery Coordinator</footer>
