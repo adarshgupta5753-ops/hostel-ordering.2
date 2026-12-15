@@ -91,6 +91,43 @@ async function createManualGroupAction(formData: FormData) {
         [uid, hostel, app, threshold, price, note, totalMinutes, totalMinutes, gid, oid]
       );
 
+      // Merge any open Automatic groups for the same hostel & app into this Manual group.
+      const autoGroupsRes = await client.query(
+        `SELECT id FROM app_groups
+         WHERE hostel_name = $1 AND app_name = $2 AND source_mode = 'Automatic' AND status = 'Open' AND is_deleted = 0 AND id <> $3
+         FOR UPDATE`,
+        [hostel, app, gid]
+      );
+
+      for (const ag of autoGroupsRes.rows) {
+        const oldGid = Number(ag.id);
+        const oldMembers = await client.query(
+          'SELECT user_id, threshold_value FROM group_members WHERE group_id = $1',
+          [oldGid]
+        );
+        for (const om of oldMembers.rows) {
+          await client.query(
+            `INSERT INTO group_members (group_id, user_id, threshold_value)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (group_id, user_id)
+             DO UPDATE SET threshold_value = LEAST(group_members.threshold_value, EXCLUDED.threshold_value)`,
+            [gid, om.user_id, om.threshold_value]
+          );
+        }
+        await client.query(
+          "UPDATE orders SET group_id = $1 WHERE group_id = $2 AND status = 'Active'",
+          [gid, oldGid]
+        );
+        await client.query(
+          "UPDATE manual_requests SET group_id = $1 WHERE group_id = $2 AND status = 'Pending'",
+          [gid, oldGid]
+        );
+        await client.query('DELETE FROM group_members WHERE group_id = $1', [
+          oldGid,
+        ]);
+        await client.query('DELETE FROM app_groups WHERE id = $1', [oldGid]);
+      }
+
       const result = await syncAndCompleteGroup(client, gid, hostel, app);
       completed = result.completed;
     });
