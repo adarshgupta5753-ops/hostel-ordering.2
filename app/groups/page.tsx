@@ -40,7 +40,7 @@ export default async function GroupsPage() {
         'SELECT u.name, u.roll_no FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0 ORDER BY u.name',
         [g.id]
       );
-      const memberLabels = mRes.rows.map((x) => `${x.name} (${x.roll_no})`);
+      const memberLabels = mRes.rows.map((x: Record<string, any>) => `${x.name} (${x.roll_no})`);
       return { ...g, memberLabels };
     })
   );

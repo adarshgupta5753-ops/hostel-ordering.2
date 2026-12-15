@@ -80,8 +80,8 @@ export default async function GroupDetailPage({
   const total = Number(totalRes.rows[0]?.total ?? 0);
   const target = Number(g.target_threshold ?? 0);
   const pct = progressPct(total, target);
-  const members = membersRes.rows;
-  const orders = ordersRes.rows;
+  const members: Record<string, any>[] = membersRes.rows;
+  const orders: Record<string, any>[] = ordersRes.rows;
 
   return (
     <AppShell currentPage="group">

@@ -252,10 +252,10 @@ export default async function AdminPage({
     FROM users u
     ORDER BY u.is_admin DESC, u.is_deleted ASC, u.id DESC
   `);
-  const users = usersRes.rows;
+  const users: Record<string, any>[] = usersRes.rows;
 
   const onlineCutoff = Date.now() - 1800 * 1000;
-  const isUserOnline = (u: Record<string, unknown>) => {
+  const isUserOnline = (u: Record<string, any>) => {
     if (u.is_deleted || u.is_blocked || !u.is_logged_in || !u.last_active_at) {
       return false;
     }
@@ -361,7 +361,7 @@ export default async function AdminPage({
      ORDER BY entered_at DESC, group_id DESC`,
     [studentIdFilter]
   );
-  const allHistoryRows = historyRes.rows;
+  const allHistoryRows: Record<string, any>[] = historyRes.rows;
 
   const filteredHistory = allHistoryRows.filter((r) => {
     if (historyStatusFilter !== 'all' && r.group_status !== historyStatusFilter) {
@@ -383,7 +383,7 @@ export default async function AdminPage({
     FROM app_groups g
     ORDER BY g.id DESC
   `);
-  const groups = groupsRes.rows;
+  const groups: Record<string, any>[] = groupsRes.rows;
 
   const openGroups = groups.filter(
     (g) => !g.is_deleted && g.status === 'Open'
@@ -817,7 +817,7 @@ export default async function AdminPage({
                         </tr>
                       </thead>
                       <tbody>
-                        {historyPager.items.map((hr, i) => (
+                        {historyPager.items.map((hr: Record<string, any>, i: number) => (
                           <tr key={`${hr.user_id}-${hr.group_id}-${i}`}>
                             <td data-label="Student">
                               <div>

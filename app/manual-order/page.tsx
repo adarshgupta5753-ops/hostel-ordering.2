@@ -247,7 +247,7 @@ export default async function ManualOrderPage() {
         [g.id]
       );
       const isMember = mRes.rows.some(
-        (m) => Number(m.user_id) === session.userId
+        (m: Record<string, any>) => Number(m.user_id) === session.userId
       );
       return {
         ...g,
@@ -410,7 +410,7 @@ export default async function ManualOrderPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {g.membersList.map((m) => (
+                  {g.membersList.map((m: Record<string, any>) => (
                     <tr key={m.user_id}>
                       <td data-label="Name">{m.name}</td>
                       <td data-label="Roll No.">{m.roll_no}</td>

@@ -28,7 +28,7 @@ export default async function NotificationsPage() {
     [session.userId]
   );
 
-  const items = res.rows;
+  const items: Record<string, any>[] = res.rows;
 
   return (
     <AppShell currentPage="notifications">
