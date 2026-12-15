@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getSession, readFlash } from '@/lib/auth';
 import { ensureSchema, getPool } from '@/lib/db';
+import AutoRefresh from './AutoRefresh';
 import FlashNotice from './FlashNotice';
 import LogoutLink from './LogoutLink';
 import PopupModal, { PopupNotif } from './PopupModal';
@@ -187,6 +188,7 @@ export default async function AppShell({
         </nav>
       </header>
       <main className="container">
+        {isLoggedIn && !isAdmin ? <AutoRefresh intervalMs={15000} /> : null}
         <FlashNotice flash={flash} />
         {orderBlocked ? (
           <div className="notice notice-error">

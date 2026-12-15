@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import AppShell from '@/components/AppShell';
-import ManualAutoRefresh from '@/components/ManualAutoRefresh';
 import { requireStudent, setFlash } from '@/lib/auth';
 import { getPool, withTransaction } from '@/lib/db';
 import {
@@ -322,7 +321,6 @@ export default async function ManualOrderPage() {
 
   return (
     <AppShell currentPage="manual_order">
-      <ManualAutoRefresh />
       <div className="card narrow">
         <div className="badges">
           <span className="badge">Manual Mode</span>
