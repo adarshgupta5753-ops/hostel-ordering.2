@@ -45,12 +45,12 @@ export default async function GroupDetailPage({
 
   const activeUserSql = session.isAdmin
     ? ''
-    : ' AND u.is_blocked = 0 AND u.is_deleted = 0';
+    : ' AND u.is_blocked <> 1 AND u.is_deleted = 0';
 
   const totalFilterSql =
     g.status !== 'Open' || session.isAdmin
       ? ''
-      : ' AND u.is_blocked = 0 AND u.is_deleted = 0';
+      : ' AND u.is_blocked <> 1 AND u.is_deleted = 0';
 
   const [membersRes, ordersRes, totalRes] = await Promise.all([
     pool.query(

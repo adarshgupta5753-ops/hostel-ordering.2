@@ -21,13 +21,14 @@ export default async function AppShell({
 
   let unread = 0;
   let popupNotifications: PopupNotif[] = [];
+  let orderBlocked = false;
 
   if (session && !session.isAdmin) {
     try {
       await ensureSchema();
       const pool = getPool();
 
-      const [ps, s] = await Promise.all([
+      const [ps, s, uRes] = await Promise.all([
         pool.query(
           `SELECT n.id, n.title, n.message, n.group_id
            FROM notifications n
@@ -43,7 +44,12 @@ export default async function AppShell({
            WHERE n.user_id = $1 AND n.is_read = 0 AND (g.id IS NULL OR g.is_deleted = 0)`,
           [session.userId]
         ),
+        pool.query('SELECT is_blocked FROM users WHERE id = $1', [
+          session.userId,
+        ]),
       ]);
+
+      orderBlocked = Number(uRes.rows[0]?.is_blocked ?? 0) === 2;
 
       popupNotifications = ps.rows.map((r: Record<string, any>) => ({
         id: Number(r.id),
@@ -174,6 +180,13 @@ export default async function AppShell({
       </header>
       <main className="container">
         <FlashNotice flash={flash} />
+        {orderBlocked ? (
+          <div className="notice notice-error">
+            Alert: Your account has been blocked from placing or joining orders
+            by the admin. You can view your history, but cannot place new
+            orders.
+          </div>
+        ) : null}
         <PopupModal items={popupNotifications} />
         {children}
       </main>

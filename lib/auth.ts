@@ -7,6 +7,7 @@ export interface SessionData {
   userId: number;
   userName: string;
   isAdmin: boolean;
+  blockLevel?: number;
 }
 
 export interface FlashData {
@@ -175,7 +176,7 @@ export async function requireLogin(): Promise<SessionData> {
     [session.userId]
   );
   const u = res.rows[0];
-  if (!u || u.is_deleted || u.is_blocked) {
+  if (!u || u.is_deleted || Number(u.is_blocked) === 1) {
     await clearSessionCookie();
     const msg =
       !u || u.is_deleted
@@ -188,6 +189,7 @@ export async function requireLogin(): Promise<SessionData> {
     userId: Number(u.id),
     userName: String(u.name),
     isAdmin: Boolean(u.is_admin),
+    blockLevel: Number(u.is_blocked ?? 0),
   };
 }
 

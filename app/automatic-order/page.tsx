@@ -18,6 +18,13 @@ export const metadata = {
 async function submitAutomaticOrder(formData: FormData) {
   'use server';
   const session = await requireStudent();
+  if (session.blockLevel === 2) {
+    await setFlash(
+      'Your account is blocked by the admin. You cannot place or join orders.',
+      'error'
+    );
+    redirect('/automatic-order');
+  }
   await expireManualRequests();
 
   const hostel = String(formData.get('hostel_name') ?? '');
@@ -152,7 +159,7 @@ async function submitAutomaticOrder(formData: FormData) {
 }
 
 export default async function AutomaticOrderPage() {
-  await requireStudent();
+  const session = await requireStudent();
   await expireManualRequests();
 
   return (
@@ -162,94 +169,110 @@ export default async function AutomaticOrderPage() {
           <span className="badge badge-open">Automatic Matching</span>
         </div>
         <h1>Automatic Order</h1>
-        <p className="subtitle">
-          Your order will automatically be combined into an open group for the
-          same hostel and app.
-        </p>
-
-        <form action={submitAutomaticOrder}>
-          <label>Hostel</label>
-          <select name="hostel_name" required defaultValue="">
-            <option value="">Select hostel</option>
-            <option>Tagore</option>
-            <option>VS</option>
-          </select>
-
-          <label>Shopping App Name</label>
-          <select name="app_name" required defaultValue="">
-            <option value="">Select app</option>
-            <option>Blinkit</option>
-            <option>Zepto</option>
-          </select>
-
-          <div className="two">
-            <div>
-              <label>Threshold for Free Delivery of Your Respective App (₹)</label>
-              <input
-                type="number"
-                name="threshold"
-                min="1"
-                step="0.01"
-                placeholder="e.g. 199"
-                required
-              />
-            </div>
-            <div>
-              <label>Purchase Amount (₹)</label>
-              <input
-                type="number"
-                name="price"
-                min="0.01"
-                step="0.01"
-                placeholder="e.g. 120"
-                required
-              />
-            </div>
-          </div>
-
-          <label>Listing Wait Time</label>
-          <div className="two">
-            <div>
-              <small>Hours (0–168)</small>
-              <input
-                type="number"
-                name="patience_hours"
-                min="0"
-                max="168"
-                defaultValue="0"
-                required
-              />
-            </div>
-            <div>
-              <small>Minutes (0–59)</small>
-              <input
-                type="number"
-                name="patience_minutes"
-                min="0"
-                max="59"
-                defaultValue="30"
-                required
-              />
-            </div>
-          </div>
-
-          <label>Note (optional)</label>
-          <textarea
-            name="note"
-            placeholder="Item details or contact instructions for group members"
-          />
-
-          <div className="actions-row">
-            <Link
-              className="btn btn-secondary"
-              href="/new-order"
-              style={{ marginTop: 16 }}
-            >
-              ← Back
+        {session.blockLevel === 2 ? (
+          <div className="empty-state">
+            <p>
+              Your account is blocked by the admin. You cannot place or join
+              orders.
+            </p>
+            <Link className="btn btn-secondary" href="/">
+              Back to Dashboard
             </Link>
-            <button type="submit">Submit Order</button>
           </div>
-        </form>
+        ) : (
+          <>
+            <p className="subtitle">
+              Your order will automatically be combined into an open group for
+              the same hostel and app.
+            </p>
+
+            <form action={submitAutomaticOrder}>
+              <label>Hostel</label>
+              <select name="hostel_name" required defaultValue="">
+                <option value="">Select hostel</option>
+                <option>Tagore</option>
+                <option>VS</option>
+              </select>
+
+              <label>Shopping App Name</label>
+              <select name="app_name" required defaultValue="">
+                <option value="">Select app</option>
+                <option>Blinkit</option>
+                <option>Zepto</option>
+              </select>
+
+              <div className="two">
+                <div>
+                  <label>
+                    Threshold for Free Delivery of Your Respective App (₹)
+                  </label>
+                  <input
+                    type="number"
+                    name="threshold"
+                    min="1"
+                    step="0.01"
+                    placeholder="e.g. 199"
+                    required
+                  />
+                </div>
+                <div>
+                  <label>Purchase Amount (₹)</label>
+                  <input
+                    type="number"
+                    name="price"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="e.g. 120"
+                    required
+                  />
+                </div>
+              </div>
+
+              <label>Listing Wait Time</label>
+              <div className="two">
+                <div>
+                  <small>Hours (0–168)</small>
+                  <input
+                    type="number"
+                    name="patience_hours"
+                    min="0"
+                    max="168"
+                    defaultValue="0"
+                    required
+                  />
+                </div>
+                <div>
+                  <small>Minutes (0–59)</small>
+                  <input
+                    type="number"
+                    name="patience_minutes"
+                    min="0"
+                    max="59"
+                    defaultValue="30"
+                    required
+                  />
+                </div>
+              </div>
+
+              <label>Note (optional)</label>
+              <textarea
+                name="note"
+                placeholder="Item details or contact instructions for group members"
+              />
+
+              <div className="actions-row">
+                <Link
+                  className="btn btn-secondary"
+                  href="/new-order"
+                  style={{ marginTop: 16 }}
+                >
+                  ← Back
+                </Link>
+                <button type="submit">Submit Order</button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </AppShell>
   );

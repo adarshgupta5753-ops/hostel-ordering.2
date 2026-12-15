@@ -26,8 +26,8 @@ export default async function GroupsPage() {
   const [groupsRes, failedRes] = await Promise.all([
     pool.query(
       `SELECT g.*,
-          (SELECT COUNT(*)::int FROM group_members gm2 JOIN users u2 ON u2.id = gm2.user_id WHERE gm2.group_id = g.id AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS members,
-          (SELECT COALESCE(SUM(o.price), 0) FROM orders o JOIN users u2 ON u2.id = o.user_id WHERE o.group_id = g.id AND o.status = 'Active' AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS total
+          (SELECT COUNT(*)::int FROM group_members gm2 JOIN users u2 ON u2.id = gm2.user_id WHERE gm2.group_id = g.id AND (g.status <> 'Open' OR (u2.is_blocked <> 1 AND u2.is_deleted = 0))) AS members,
+          (SELECT COALESCE(SUM(o.price), 0) FROM orders o JOIN users u2 ON u2.id = o.user_id WHERE o.group_id = g.id AND o.status = 'Active' AND (g.status <> 'Open' OR (u2.is_blocked <> 1 AND u2.is_deleted = 0))) AS total
        FROM group_members gm
        JOIN app_groups g ON g.id = gm.group_id
        WHERE gm.user_id = $1 AND g.is_deleted = 0
@@ -51,7 +51,7 @@ export default async function GroupsPage() {
       `SELECT gm.group_id, u.name, u.roll_no
        FROM group_members gm
        JOIN users u ON u.id = gm.user_id
-       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked = 0 AND u.is_deleted = 0
+       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked <> 1 AND u.is_deleted = 0
        ORDER BY u.name`,
       [groupIds]
     );

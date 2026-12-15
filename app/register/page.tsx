@@ -40,23 +40,39 @@ async function registerAction(formData: FormData) {
     redirect('/register');
   }
 
-  const chk1 = await pool.query('SELECT id FROM users WHERE unique_id = $1', [
-    uniqueId,
-  ]);
+  const chk1 = await pool.query(
+    'SELECT id FROM users WHERE unique_id = $1 OR unique_id LIKE $2 LIMIT 1',
+    [uniqueId, `${uniqueId}__deleted_%`]
+  );
   if (chk1.rows.length > 0) {
     await setFlash(
-      'This username is already taken. Please choose another one.',
+      'This username is already taken or blocked from re-registration.',
       'error'
     );
     redirect('/register');
   }
 
   const chk2 = await pool.query(
-    'SELECT id FROM users WHERE mobile = $1 AND is_deleted = 0',
+    'SELECT id FROM users WHERE mobile = $1 LIMIT 1',
     [mobile]
   );
   if (chk2.rows.length > 0) {
-    await setFlash('This mobile number is already registered.', 'error');
+    await setFlash(
+      'This mobile number is already registered or pending permanent removal.',
+      'error'
+    );
+    redirect('/register');
+  }
+
+  const chk3 = await pool.query(
+    'SELECT id FROM users WHERE roll_no = $1 LIMIT 1',
+    [roll]
+  );
+  if (chk3.rows.length > 0) {
+    await setFlash(
+      'This roll number is already registered or pending permanent removal.',
+      'error'
+    );
     redirect('/register');
   }
 

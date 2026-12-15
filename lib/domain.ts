@@ -61,7 +61,7 @@ export async function syncAndCompleteGroup(
     `SELECT COALESCE(MIN(gm.threshold_value), 0) AS target
      FROM group_members gm
      JOIN users u ON u.id = gm.user_id
-     WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0`,
+     WHERE gm.group_id = $1 AND u.is_blocked <> 1 AND u.is_deleted = 0`,
     [gid]
   );
   const target = Number(targetRes.rows[0]?.target ?? 0);
@@ -70,7 +70,7 @@ export async function syncAndCompleteGroup(
     `SELECT COALESCE(SUM(o.price), 0) AS total
      FROM orders o
      JOIN users u ON u.id = o.user_id
-     WHERE o.group_id = $1 AND o.status = 'Active' AND u.is_blocked = 0 AND u.is_deleted = 0`,
+     WHERE o.group_id = $1 AND o.status = 'Active' AND u.is_blocked <> 1 AND u.is_deleted = 0`,
     [gid]
   );
   const total = Number(totalRes.rows[0]?.total ?? 0);
@@ -96,7 +96,7 @@ export async function syncAndCompleteGroup(
         `SELECT gm.user_id
          FROM group_members gm
          JOIN users u ON u.id = gm.user_id
-         WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0`,
+         WHERE gm.group_id = $1 AND u.is_blocked <> 1 AND u.is_deleted = 0`,
         [gid]
       );
       for (const row of memRes.rows) {
@@ -145,7 +145,7 @@ export async function deactivateUserOpenGroups(
       `SELECT COUNT(*)::int AS cnt
        FROM group_members gm
        JOIN users u ON u.id = gm.user_id
-       WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0`,
+       WHERE gm.group_id = $1 AND u.is_blocked <> 1 AND u.is_deleted = 0`,
       [gid]
     );
     if (Number(mRes.rows[0]?.cnt ?? 0) === 0) {
@@ -209,7 +209,7 @@ export async function expireManualRequests(force = false): Promise<void> {
           `SELECT COUNT(*)::int AS cnt
            FROM group_members gm
            JOIN users u ON u.id = gm.user_id
-           WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0`,
+           WHERE gm.group_id = $1 AND u.is_blocked <> 1 AND u.is_deleted = 0`,
           [gid]
         );
         if (Number(mRes.rows[0]?.cnt ?? 0) === 0) {
@@ -222,7 +222,7 @@ export async function expireManualRequests(force = false): Promise<void> {
             `SELECT COALESCE(MIN(gm.threshold_value), 0) AS target
              FROM group_members gm
              JOIN users u ON u.id = gm.user_id
-             WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0`,
+             WHERE gm.group_id = $1 AND u.is_blocked <> 1 AND u.is_deleted = 0`,
             [gid]
           );
           const target = Number(tRes.rows[0]?.target ?? 0);

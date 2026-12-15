@@ -33,7 +33,7 @@ async function loginAction(formData: FormData) {
     if (u.is_deleted) {
       await setFlash('Your account has been deleted by the admin.', 'error');
       redirect('/login');
-    } else if (u.is_blocked) {
+    } else if (Number(u.is_blocked) === 1) {
       await setFlash('Your account has been blocked by the admin.', 'error');
       redirect('/login');
     } else {
@@ -46,6 +46,12 @@ async function loginAction(formData: FormData) {
         'UPDATE users SET last_login_at = NOW(), last_active_at = NOW(), is_logged_in = 1 WHERE id = $1',
         [u.id]
       );
+      if (Number(u.is_blocked) === 2) {
+        await setFlash(
+          'Your account has been blocked from placing or joining orders by the admin.',
+          'error'
+        );
+      }
       redirect(u.is_admin ? '/admin' : '/');
     }
   } else {

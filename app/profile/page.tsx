@@ -51,7 +51,7 @@ async function updateProfileAction(formData: FormData) {
   }
 
   const chk2 = await pool.query(
-    'SELECT id FROM users WHERE mobile = $1 AND id <> $2 AND is_deleted = 0',
+    'SELECT id FROM users WHERE mobile = $1 AND id <> $2',
     [mobile, session.userId]
   );
   if (chk2.rows.length > 0) {

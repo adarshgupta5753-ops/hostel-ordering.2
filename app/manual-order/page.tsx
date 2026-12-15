@@ -21,6 +21,13 @@ export const metadata = {
 async function createManualGroupAction(formData: FormData) {
   'use server';
   const session = await requireStudent();
+  if (session.blockLevel === 2) {
+    await setFlash(
+      'Your account is blocked by the admin. You cannot place or join orders.',
+      'error'
+    );
+    redirect('/manual-order');
+  }
   await expireManualRequests();
 
   const hostel = String(formData.get('hostel_name') ?? '');
@@ -109,6 +116,13 @@ async function createManualGroupAction(formData: FormData) {
 async function joinManualGroupAction(formData: FormData) {
   'use server';
   const session = await requireStudent();
+  if (session.blockLevel === 2) {
+    await setFlash(
+      'Your account is blocked by the admin. You cannot place or join orders.',
+      'error'
+    );
+    redirect('/manual-order');
+  }
   await expireManualRequests();
 
   const gid = parseInt(String(formData.get('group_id') ?? '0'), 10) || 0;
@@ -211,11 +225,11 @@ export default async function ManualOrderPage() {
         (SELECT COUNT(*)::int
          FROM group_members gm
          JOIN users u2 ON u2.id = gm.user_id
-         WHERE gm.group_id = g.id AND u2.is_blocked = 0 AND u2.is_deleted = 0) AS members,
+         WHERE gm.group_id = g.id AND u2.is_blocked <> 1 AND u2.is_deleted = 0) AS members,
         (SELECT COALESCE(SUM(o.price), 0)
          FROM orders o
          JOIN users u2 ON u2.id = o.user_id
-         WHERE o.group_id = g.id AND o.status = 'Active' AND u2.is_blocked = 0 AND u2.is_deleted = 0) AS total
+         WHERE o.group_id = g.id AND o.status = 'Active' AND u2.is_blocked <> 1 AND u2.is_deleted = 0) AS total
      FROM app_groups g
      WHERE g.source_mode = 'Manual'
        AND g.status = 'Open'
@@ -223,7 +237,7 @@ export default async function ManualOrderPage() {
        AND EXISTS (
          SELECT 1 FROM group_members gm3
          JOIN users u3 ON u3.id = gm3.user_id
-         WHERE gm3.group_id = g.id AND u3.is_blocked = 0 AND u3.is_deleted = 0
+         WHERE gm3.group_id = g.id AND u3.is_blocked <> 1 AND u3.is_deleted = 0
        )
      ORDER BY g.id DESC`
   );
@@ -243,7 +257,7 @@ export default async function ManualOrderPage() {
        JOIN users u ON u.id = gm.user_id
        LEFT JOIN orders o
          ON o.group_id = gm.group_id AND o.user_id = gm.user_id AND o.status = 'Active'
-       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked = 0 AND u.is_deleted = 0
+       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked <> 1 AND u.is_deleted = 0
        GROUP BY gm.group_id, gm.user_id, gm.threshold_value, u.id, u.name, u.roll_no, u.room_no`,
       [openGroupIds]
     );
@@ -277,12 +291,24 @@ export default async function ManualOrderPage() {
           <span className="badge">Manual Mode</span>
         </div>
         <h1>Create Manual Listing</h1>
-        <p className="subtitle">
-          Create your own group and set a wait timer. Other students can join
-          your group from the list below.
-        </p>
+        {session.blockLevel === 2 ? (
+          <div className="empty-state">
+            <p>
+              Your account is blocked by the admin. You cannot create or join
+              manual listings.
+            </p>
+            <Link className="btn btn-secondary" href="/">
+              Back to Dashboard
+            </Link>
+          </div>
+        ) : (
+          <>
+            <p className="subtitle">
+              Create your own group and set a wait timer. Other students can join
+              your group from the list below.
+            </p>
 
-        <form action={createManualGroupAction}>
+            <form action={createManualGroupAction}>
           <div className="two">
             <div>
               <label>Hostel</label>
@@ -359,17 +385,19 @@ export default async function ManualOrderPage() {
             placeholder="Item details or coordination notes for group members"
           />
 
-          <div className="actions-row">
-            <Link
-              className="btn btn-secondary"
-              href="/new-order"
-              style={{ marginTop: 16 }}
-            >
-              ← Back
-            </Link>
-            <button type="submit">Create My Group</button>
-          </div>
-        </form>
+            <div className="actions-row">
+              <Link
+                className="btn btn-secondary"
+                href="/new-order"
+                style={{ marginTop: 16 }}
+              >
+                ← Back
+              </Link>
+              <button type="submit">Create My Group</button>
+            </div>
+          </form>
+          </>
+        )}
       </div>
 
       <div className="rowhead">
@@ -442,7 +470,13 @@ export default async function ManualOrderPage() {
               </table>
             </div>
 
-            {!g.isMember ? (
+            {session.blockLevel === 2 ? (
+              <div className="actions-row">
+                <span className="muted">
+                  Order placement is disabled because your account is blocked.
+                </span>
+              </div>
+            ) : !g.isMember ? (
               <details className="join-box">
                 <summary>+ Join Group-{g.id}</summary>
                 <form action={joinManualGroupAction} style={{ marginTop: 10 }}>

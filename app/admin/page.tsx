@@ -81,8 +81,9 @@ async function toggleBlockUserAction(formData: FormData) {
   const session = await requireAdmin();
   const targetId =
     parseInt(String(formData.get('toggle_block_user') ?? '0'), 10) || 0;
-  const action = String(formData.get('block_action') ?? 'block');
-  const blockVal = action === 'unblock' ? 0 : 1;
+  const action = String(formData.get('block_action') ?? 'block_login');
+  const blockVal =
+    action === 'unblock' ? 0 : action === 'block_orders' ? 2 : 1;
 
   if (targetId <= 0 || targetId === session.userId) {
     await setFlash('Invalid user selection.', 'error');
@@ -113,13 +114,59 @@ async function toggleBlockUserAction(formData: FormData) {
       }
       await setFlash(
         blockVal === 1
-          ? `User ${target.name} has been blocked. Their group history is preserved for admin.`
-          : `User ${target.name} has been unblocked.`
+          ? `User ${target.name} has been blocked from logging in. Their group history is preserved for admin.`
+          : blockVal === 2
+            ? `User ${target.name} has been blocked from placing or joining orders (can still log in).`
+            : `User ${target.name} has been unblocked.`
       );
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     await setFlash(`Failed to update user: ${message}`, 'error');
+  }
+  redirect('/admin?tab=logins');
+}
+
+async function permanentDeleteUserAction(formData: FormData) {
+  'use server';
+  const session = await requireAdmin();
+  const targetId =
+    parseInt(String(formData.get('permanent_delete_user') ?? '0'), 10) || 0;
+
+  if (targetId <= 0 || targetId === session.userId) {
+    await setFlash('Invalid user selection.', 'error');
+    redirect('/admin?tab=logins');
+  }
+
+  try {
+    await withTransaction(async (client) => {
+      const chk = await client.query(
+        'SELECT id, name, is_admin, is_deleted FROM users WHERE id = $1 FOR UPDATE',
+        [targetId]
+      );
+      const target = chk.rows[0];
+      if (!target || !target.is_deleted) {
+        await setFlash(
+          'Only soft-deleted users can be permanently deleted.',
+          'error'
+        );
+        return;
+      }
+      if (target.is_admin) {
+        await setFlash('Admin accounts cannot be deleted.', 'error');
+        return;
+      }
+      await client.query(
+        'DELETE FROM users WHERE id = $1 AND is_admin = 0 AND is_deleted = 1',
+        [targetId]
+      );
+      await setFlash(
+        `User ${target.name} has been permanently deleted. They can now register again.`
+      );
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    await setFlash(`Failed to permanently delete user: ${message}`, 'error');
   }
   redirect('/admin?tab=logins');
 }
@@ -640,9 +687,13 @@ export default async function AdminPage({
                                         </span>
                                       ) : null}
                                     </>
-                                  ) : u.is_blocked ? (
+                                  ) : Number(u.is_blocked) === 1 ? (
                                     <span className="badge badge-failed">
-                                      Blocked
+                                      Blocked (Login)
+                                    </span>
+                                  ) : Number(u.is_blocked) === 2 ? (
+                                    <span className="badge badge-warn">
+                                      Blocked (Orders)
                                     </span>
                                   ) : (
                                     <span className="badge badge-completed">
@@ -666,33 +717,74 @@ export default async function AdminPage({
                                   !u.is_deleted &&
                                   Number(u.id) !== session.userId ? (
                                     <>
-                                      <form
-                                        className="inline"
-                                        action={toggleBlockUserAction}
-                                      >
-                                        <input
-                                          type="hidden"
-                                          name="toggle_block_user"
-                                          value={u.id}
-                                        />
-                                        <input
-                                          type="hidden"
-                                          name="block_action"
-                                          value={
-                                            u.is_blocked ? 'unblock' : 'block'
-                                          }
-                                        />
-                                        <ConfirmSubmitButton
-                                          className={
-                                            u.is_blocked
-                                              ? 'btn-unblock'
-                                              : 'btn-warn'
-                                          }
-                                          message={`${u.is_blocked ? 'Unblock' : 'Block'} ${u.name}?`}
+                                      {Number(u.is_blocked) === 0 ? (
+                                        <>
+                                          <form
+                                            className="inline"
+                                            action={toggleBlockUserAction}
+                                          >
+                                            <input
+                                              type="hidden"
+                                              name="toggle_block_user"
+                                              value={u.id}
+                                            />
+                                            <input
+                                              type="hidden"
+                                              name="block_action"
+                                              value="block_orders"
+                                            />
+                                            <ConfirmSubmitButton
+                                              className="btn-warn"
+                                              message={`Block ${u.name} from placing/joining orders? They will still be able to log in.`}
+                                            >
+                                              Block Orders
+                                            </ConfirmSubmitButton>
+                                          </form>
+                                          <form
+                                            className="inline"
+                                            action={toggleBlockUserAction}
+                                          >
+                                            <input
+                                              type="hidden"
+                                              name="toggle_block_user"
+                                              value={u.id}
+                                            />
+                                            <input
+                                              type="hidden"
+                                              name="block_action"
+                                              value="block_login"
+                                            />
+                                            <ConfirmSubmitButton
+                                              className="btn-warn"
+                                              message={`Fully block ${u.name} from logging in?`}
+                                            >
+                                              Block Login
+                                            </ConfirmSubmitButton>
+                                          </form>
+                                        </>
+                                      ) : (
+                                        <form
+                                          className="inline"
+                                          action={toggleBlockUserAction}
                                         >
-                                          {u.is_blocked ? 'Unblock' : 'Block'}
-                                        </ConfirmSubmitButton>
-                                      </form>
+                                          <input
+                                            type="hidden"
+                                            name="toggle_block_user"
+                                            value={u.id}
+                                          />
+                                          <input
+                                            type="hidden"
+                                            name="block_action"
+                                            value="unblock"
+                                          />
+                                          <ConfirmSubmitButton
+                                            className="btn-unblock"
+                                            message={`Unblock ${u.name}?`}
+                                          >
+                                            Unblock
+                                          </ConfirmSubmitButton>
+                                        </form>
+                                      )}
                                       <form
                                         className="inline"
                                         action={deleteUserAction}
@@ -710,6 +802,25 @@ export default async function AdminPage({
                                         </ConfirmSubmitButton>
                                       </form>
                                     </>
+                                  ) : !u.is_admin &&
+                                    u.is_deleted &&
+                                    Number(u.id) !== session.userId ? (
+                                    <form
+                                      className="inline"
+                                      action={permanentDeleteUserAction}
+                                    >
+                                      <input
+                                        type="hidden"
+                                        name="permanent_delete_user"
+                                        value={u.id}
+                                      />
+                                      <ConfirmSubmitButton
+                                        className="danger"
+                                        message={`Permanently delete ${u.name}? All their records will be erased and they will be able to register again.`}
+                                      >
+                                        Permanent Delete
+                                      </ConfirmSubmitButton>
+                                    </form>
                                   ) : null}
                                 </div>
                               </td>
