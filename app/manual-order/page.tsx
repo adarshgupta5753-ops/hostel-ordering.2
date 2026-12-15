@@ -228,33 +228,45 @@ export default async function ManualOrderPage() {
      ORDER BY g.id DESC`
   );
 
-  const openGroups: Record<string, any>[] = await Promise.all(
-    openRes.rows.map(async (g: Record<string, any>) => {
-      const mRes = await pool.query(
-        `SELECT u.id AS user_id, u.name, u.roll_no, u.room_no, gm.threshold_value,
-                COALESCE(SUM(o.price), 0) AS purchase,
-                (SELECT MAX(mr.expires_at)
-                 FROM manual_requests mr
-                 WHERE mr.group_id = gm.group_id
-                   AND mr.user_id = gm.user_id
-                   AND mr.status = 'Pending') AS expires_at
-         FROM group_members gm
-         JOIN users u ON u.id = gm.user_id
-         LEFT JOIN orders o
-           ON o.group_id = gm.group_id AND o.user_id = gm.user_id AND o.status = 'Active'
-         WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0
-         GROUP BY gm.group_id, gm.user_id, gm.threshold_value, u.id, u.name, u.roll_no, u.room_no`,
-        [g.id]
-      );
-      const isMember = mRes.rows.some(
+  const openGroupIds = openRes.rows.map((g: Record<string, any>) => Number(g.id));
+  const membersByGroup = new Map<number, Record<string, any>[]>();
+  if (openGroupIds.length > 0) {
+    const allMembersRes = await pool.query(
+      `SELECT gm.group_id, u.id AS user_id, u.name, u.roll_no, u.room_no, gm.threshold_value,
+              COALESCE(SUM(o.price), 0) AS purchase,
+              (SELECT MAX(mr.expires_at)
+               FROM manual_requests mr
+               WHERE mr.group_id = gm.group_id
+                 AND mr.user_id = gm.user_id
+                 AND mr.status = 'Pending') AS expires_at
+       FROM group_members gm
+       JOIN users u ON u.id = gm.user_id
+       LEFT JOIN orders o
+         ON o.group_id = gm.group_id AND o.user_id = gm.user_id AND o.status = 'Active'
+       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked = 0 AND u.is_deleted = 0
+       GROUP BY gm.group_id, gm.user_id, gm.threshold_value, u.id, u.name, u.roll_no, u.room_no`,
+      [openGroupIds]
+    );
+    for (const m of allMembersRes.rows as Record<string, any>[]) {
+      const gid = Number(m.group_id);
+      const list = membersByGroup.get(gid) ?? [];
+      list.push(m);
+      membersByGroup.set(gid, list);
+    }
+  }
+
+  const openGroups: Record<string, any>[] = openRes.rows.map(
+    (g: Record<string, any>) => {
+      const membersList = membersByGroup.get(Number(g.id)) ?? [];
+      const isMember = membersList.some(
         (m: Record<string, any>) => Number(m.user_id) === session.userId
       );
       return {
         ...g,
-        membersList: mRes.rows,
+        membersList,
         isMember,
       };
-    })
+    }
   );
 
   return (
@@ -292,7 +304,7 @@ export default async function ManualOrderPage() {
 
           <div className="two">
             <div>
-              <label>Your Threshold (₹)</label>
+              <label>Threshold for Free Delivery of Your Respective App (₹)</label>
               <input
                 type="number"
                 name="threshold"
@@ -437,7 +449,7 @@ export default async function ManualOrderPage() {
                   <input type="hidden" name="group_id" value={g.id} />
                   <div className="two">
                     <div>
-                      <label>Your Threshold (₹)</label>
+                      <label>Threshold for Free Delivery of Your Respective App (₹)</label>
                       <input
                         type="number"
                         name="threshold"

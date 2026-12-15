@@ -47,35 +47,36 @@ export default async function GroupDetailPage({
     ? ''
     : ' AND u.is_blocked = 0 AND u.is_deleted = 0';
 
-  const membersRes = await pool.query(
-    `SELECT u.id, u.name, u.roll_no, u.room_no, u.mobile, u.is_blocked, u.is_deleted, gm.threshold_value, gm.joined_at
-     FROM group_members gm
-     JOIN users u ON u.id = gm.user_id
-     WHERE gm.group_id = $1${activeUserSql}
-     ORDER BY gm.joined_at`,
-    [id]
-  );
-
-  const ordersRes = await pool.query(
-    `SELECT o.*, u.name, u.is_blocked, u.is_deleted
-     FROM orders o
-     JOIN users u ON u.id = o.user_id
-     WHERE o.group_id = $1${activeUserSql}
-     ORDER BY o.created_at`,
-    [id]
-  );
-
   const totalFilterSql =
     g.status !== 'Open' || session.isAdmin
       ? ''
       : ' AND u.is_blocked = 0 AND u.is_deleted = 0';
-  const totalRes = await pool.query(
-    `SELECT COALESCE(SUM(o.price), 0) AS total
-     FROM orders o
-     JOIN users u ON u.id = o.user_id
-     WHERE o.group_id = $1 AND o.status = 'Active'${totalFilterSql}`,
-    [id]
-  );
+
+  const [membersRes, ordersRes, totalRes] = await Promise.all([
+    pool.query(
+      `SELECT u.id, u.name, u.roll_no, u.room_no, u.mobile, u.is_blocked, u.is_deleted, gm.threshold_value, gm.joined_at
+       FROM group_members gm
+       JOIN users u ON u.id = gm.user_id
+       WHERE gm.group_id = $1${activeUserSql}
+       ORDER BY gm.joined_at`,
+      [id]
+    ),
+    pool.query(
+      `SELECT o.*, u.name, u.is_blocked, u.is_deleted
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+       WHERE o.group_id = $1${activeUserSql}
+       ORDER BY o.created_at`,
+      [id]
+    ),
+    pool.query(
+      `SELECT COALESCE(SUM(o.price), 0) AS total
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+       WHERE o.group_id = $1 AND o.status = 'Active'${totalFilterSql}`,
+      [id]
+    ),
+  ]);
 
   const total = Number(totalRes.rows[0]?.total ?? 0);
   const target = Number(g.target_threshold ?? 0);

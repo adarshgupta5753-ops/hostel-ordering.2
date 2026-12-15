@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 import AppShell from '@/components/AppShell';
+import NumericInput from '@/components/NumericInput';
 import PasswordInput from '@/components/PasswordInput';
 import { requireLogin, setFlash, setSessionCookie } from '@/lib/auth';
 import { getPool } from '@/lib/db';
@@ -26,12 +27,12 @@ async function updateProfileAction(formData: FormData) {
   if (
     !name ||
     !/^[a-z0-9_.-]{3,30}$/.test(uniqueId) ||
-    !roll ||
+    !/^[0-9]+$/.test(roll) ||
     !room ||
-    !/^[0-9+\-\s]{10,15}$/.test(mobile)
+    !/^[0-9]{10,15}$/.test(mobile)
   ) {
     await setFlash(
-      'Please enter valid details. Username must be 3–30 characters (letters, numbers, _, -, .).',
+      'Please enter valid details. Username must be 3–30 characters (letters, numbers, _, -, .), and roll number and mobile number must contain only numbers.',
       'error'
     );
     redirect('/profile');
@@ -127,7 +128,13 @@ export default async function ProfilePage() {
           <div className="two">
             <div>
               <label>Roll Number</label>
-              <input name="roll_no" defaultValue={u.roll_no} required />
+              <NumericInput
+                name="roll_no"
+                defaultValue={String(u.roll_no ?? '')}
+                pattern="[0-9]+"
+                title="Only numeric digits allowed"
+                required
+              />
             </div>
             <div>
               <label>Room Number</label>
@@ -136,7 +143,15 @@ export default async function ProfilePage() {
           </div>
 
           <label>Mobile Number</label>
-          <input name="mobile" defaultValue={u.mobile} required />
+          <NumericInput
+            name="mobile"
+            defaultValue={String(u.mobile ?? '')}
+            minLength={10}
+            maxLength={15}
+            pattern="[0-9]{10,15}"
+            title="10-15 numeric digits only"
+            required
+          />
 
           <label>New Password (optional)</label>
           <PasswordInput

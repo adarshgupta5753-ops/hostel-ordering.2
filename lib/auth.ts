@@ -167,7 +167,11 @@ export async function requireLogin(): Promise<SessionData> {
   await ensureSchema();
   const pool = getPool();
   const res = await pool.query(
-    'SELECT id, name, is_admin, is_blocked, is_deleted FROM users WHERE id = $1',
+    `UPDATE users
+     SET is_logged_in = CASE WHEN is_blocked = 0 AND is_deleted = 0 THEN 1 ELSE is_logged_in END,
+         last_active_at = CASE WHEN is_blocked = 0 AND is_deleted = 0 THEN NOW() ELSE last_active_at END
+     WHERE id = $1
+     RETURNING id, name, is_admin, is_blocked, is_deleted`,
     [session.userId]
   );
   const u = res.rows[0];
@@ -180,10 +184,6 @@ export async function requireLogin(): Promise<SessionData> {
     await setFlash(msg, 'error');
     redirect('/login');
   }
-  await pool.query(
-    'UPDATE users SET is_logged_in = 1, last_active_at = NOW() WHERE id = $1',
-    [u.id]
-  );
   return {
     userId: Number(u.id),
     userName: String(u.name),

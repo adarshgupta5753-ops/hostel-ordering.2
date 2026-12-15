@@ -184,7 +184,7 @@ export default async function AutomaticOrderPage() {
 
           <div className="two">
             <div>
-              <label>Your Threshold (₹)</label>
+              <label>Threshold for Free Delivery of Your Respective App (₹)</label>
               <input
                 type="number"
                 name="threshold"

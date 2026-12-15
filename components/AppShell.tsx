@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { getSession, readFlash } from '@/lib/auth';
 import { ensureSchema, getPool } from '@/lib/db';
-import { expireManualRequests } from '@/lib/domain';
 import FlashNotice from './FlashNotice';
+import LogoutLink from './LogoutLink';
 import PopupModal, { PopupNotif } from './PopupModal';
 
 interface AppShellProps {
@@ -25,17 +25,26 @@ export default async function AppShell({
   if (session && !session.isAdmin) {
     try {
       await ensureSchema();
-      await expireManualRequests();
       const pool = getPool();
 
-      const ps = await pool.query(
-        `SELECT n.id, n.title, n.message, n.group_id
-         FROM notifications n
-         LEFT JOIN app_groups g ON g.id = n.group_id
-         WHERE n.user_id = $1 AND n.popup_seen_at IS NULL AND (g.id IS NULL OR g.is_deleted = 0)
-         ORDER BY n.created_at`,
-        [session.userId]
-      );
+      const [ps, s] = await Promise.all([
+        pool.query(
+          `SELECT n.id, n.title, n.message, n.group_id
+           FROM notifications n
+           LEFT JOIN app_groups g ON g.id = n.group_id
+           WHERE n.user_id = $1 AND n.popup_seen_at IS NULL AND (g.id IS NULL OR g.is_deleted = 0)
+           ORDER BY n.created_at`,
+          [session.userId]
+        ),
+        pool.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM notifications n
+           LEFT JOIN app_groups g ON g.id = n.group_id
+           WHERE n.user_id = $1 AND n.is_read = 0 AND (g.id IS NULL OR g.is_deleted = 0)`,
+          [session.userId]
+        ),
+      ]);
+
       popupNotifications = ps.rows.map((r: Record<string, any>) => ({
         id: Number(r.id),
         title: String(r.title),
@@ -51,13 +60,6 @@ export default async function AppShell({
         );
       }
 
-      const s = await pool.query(
-        `SELECT COUNT(*)::int AS cnt
-         FROM notifications n
-         LEFT JOIN app_groups g ON g.id = n.group_id
-         WHERE n.user_id = $1 AND n.is_read = 0 AND (g.id IS NULL OR g.is_deleted = 0)`,
-        [session.userId]
-      );
       unread = Number(s.rows[0]?.cnt ?? 0);
     } catch {
       // ignore if DB not ready on auth pages
@@ -107,7 +109,7 @@ export default async function AppShell({
               >
                 Profile
               </Link>
-              <a href="/logout">Logout</a>
+              <LogoutLink />
             </>
           ) : isLoggedIn ? (
             <>
@@ -150,7 +152,7 @@ export default async function AppShell({
               >
                 Profile
               </Link>
-              <a href="/logout">Logout</a>
+              <LogoutLink />
             </>
           ) : (
             <>

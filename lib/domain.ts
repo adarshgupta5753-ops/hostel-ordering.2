@@ -1,5 +1,7 @@
 import { PoolClient } from 'pg';
-import { withTransaction } from './db';
+import { ensureSchema, getPool, withTransaction } from './db';
+
+let lastExpireCheckMs = 0;
 
 export function statusBadgeClass(status: string): string {
   switch (status) {
@@ -157,7 +159,21 @@ export async function deactivateUserOpenGroups(
   }
 }
 
-export async function expireManualRequests(): Promise<void> {
+export async function expireManualRequests(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastExpireCheckMs < 15000) {
+    return;
+  }
+  lastExpireCheckMs = now;
+
+  await ensureSchema();
+  const quick = await getPool().query(
+    "SELECT 1 FROM manual_requests WHERE status = 'Pending' AND expires_at <= NOW() LIMIT 1"
+  );
+  if (quick.rows.length === 0) {
+    return;
+  }
+
   await withTransaction(async (client) => {
     const expRes = await client.query(
       `SELECT mr.*, g.status AS group_status

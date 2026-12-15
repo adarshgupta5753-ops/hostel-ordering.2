@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 import AppShell from '@/components/AppShell';
+import NumericInput from '@/components/NumericInput';
 import PasswordInput from '@/components/PasswordInput';
 import { setFlash } from '@/lib/auth';
 import { ensureSchema, getPool } from '@/lib/db';
@@ -27,13 +28,13 @@ async function registerAction(formData: FormData) {
   if (
     !name ||
     !/^[a-z0-9_.-]{3,30}$/.test(uniqueId) ||
-    !roll ||
+    !/^[0-9]+$/.test(roll) ||
     !room ||
-    !/^[0-9+\-\s]{10,15}$/.test(mobile) ||
+    !/^[0-9]{10,15}$/.test(mobile) ||
     pass.length < 8
   ) {
     await setFlash(
-      'Please check your details. Username must be 3–30 characters (letters, numbers, _, -, .), mobile number must be valid, and password must be at least 8 characters.',
+      'Please check your details. Username must be 3–30 characters (letters, numbers, _, -, .), roll number and mobile number (10–15 digits) must contain only numbers, and password must be at least 8 characters.',
       'error'
     );
     redirect('/register');
@@ -59,17 +60,24 @@ async function registerAction(formData: FormData) {
     redirect('/register');
   }
 
+  let registered = false;
   try {
     const hash = await bcrypt.hash(pass, 10);
     await pool.query(
       'INSERT INTO users(name, unique_id, roll_no, room_no, mobile, password_hash) VALUES($1,$2,$3,$4,$5,$6)',
       [name, uniqueId, roll, room, mobile, hash]
     );
+    registered = true;
+  } catch {
+    registered = false;
+  }
+
+  if (registered) {
     await setFlash(
       'Registration successful. You can now log in with your username or mobile number.'
     );
     redirect('/login');
-  } catch {
+  } else {
     await setFlash(
       'Registration error: Username or mobile number may already be registered.',
       'error'
@@ -105,7 +113,13 @@ export default function RegisterPage() {
           <div className="two">
             <div>
               <label>Roll Number</label>
-              <input name="roll_no" placeholder="e.g. 2026010101" required />
+              <NumericInput
+                name="roll_no"
+                placeholder="e.g. 2026010101"
+                pattern="[0-9]+"
+                title="Only numeric digits allowed"
+                required
+              />
             </div>
             <div>
               <label>Room Number</label>
@@ -114,7 +128,15 @@ export default function RegisterPage() {
           </div>
 
           <label>Mobile Number</label>
-          <input name="mobile" placeholder="10-digit mobile number" required />
+          <NumericInput
+            name="mobile"
+            minLength={10}
+            maxLength={15}
+            pattern="[0-9]{10,15}"
+            title="10-15 numeric digits only"
+            placeholder="10-digit mobile number"
+            required
+          />
 
           <label>Password</label>
           <PasswordInput

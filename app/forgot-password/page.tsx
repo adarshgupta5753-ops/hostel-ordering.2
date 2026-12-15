@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import bcrypt from 'bcryptjs';
 import AppShell from '@/components/AppShell';
+import NumericInput from '@/components/NumericInput';
 import PasswordInput from '@/components/PasswordInput';
 import {
   clearPwResetUid,
@@ -128,9 +129,11 @@ export default async function ForgotPasswordPage() {
               <div className="two">
                 <div>
                   <label>Roll Number</label>
-                  <input
+                  <NumericInput
                     name="roll_no"
                     placeholder="e.g. 2026010101"
+                    pattern="[0-9]+"
+                    title="Only numeric digits allowed"
                     required
                   />
                 </div>

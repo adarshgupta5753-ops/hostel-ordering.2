@@ -230,28 +230,117 @@ export default async function AdminPage({
 
   const pool = getPool();
 
-  const usersRes = await pool.query(`
-    SELECT u.id, u.name, u.unique_id, u.roll_no, u.room_no, u.mobile,
-           u.is_admin, u.is_blocked, u.is_deleted, u.is_logged_in,
-           u.last_login_at, u.last_active_at, u.deleted_at, u.created_at,
-           (
-             SELECT COUNT(DISTINCT gm.group_id)::int
-             FROM group_members gm
-             WHERE gm.user_id = u.id
-           ) + (
-             SELECT COUNT(DISTINCT mr.group_id)::int
-             FROM manual_requests mr
-             WHERE mr.user_id = u.id
-               AND mr.status = 'Failed'
-               AND mr.group_id IS NOT NULL
-               AND NOT EXISTS (
-                 SELECT 1 FROM group_members gm2
-                 WHERE gm2.group_id = mr.group_id AND gm2.user_id = mr.user_id
-               )
-           ) AS groups_count
-    FROM users u
-    ORDER BY u.is_admin DESC, u.is_deleted ASC, u.id DESC
-  `);
+  const [usersRes, historyRes, groupsRes] = await Promise.all([
+    pool.query(`
+      SELECT u.id, u.name, u.unique_id, u.roll_no, u.room_no, u.mobile,
+             u.is_admin, u.is_blocked, u.is_deleted, u.is_logged_in,
+             u.last_login_at, u.last_active_at, u.deleted_at, u.created_at,
+             (
+               SELECT COUNT(DISTINCT gm.group_id)::int
+               FROM group_members gm
+               WHERE gm.user_id = u.id
+             ) + (
+               SELECT COUNT(DISTINCT mr.group_id)::int
+               FROM manual_requests mr
+               WHERE mr.user_id = u.id
+                 AND mr.status = 'Failed'
+                 AND mr.group_id IS NOT NULL
+                 AND NOT EXISTS (
+                   SELECT 1 FROM group_members gm2
+                   WHERE gm2.group_id = mr.group_id AND gm2.user_id = mr.user_id
+                 )
+             ) AS groups_count
+      FROM users u
+      ORDER BY u.is_admin DESC, u.is_deleted ASC, u.id DESC
+    `),
+    pool.query(
+      `SELECT * FROM (
+          SELECT
+            gm.user_id,
+            u.name AS student_name,
+            u.unique_id,
+            u.roll_no,
+            u.room_no,
+            u.is_blocked,
+            u.is_deleted,
+            g.id AS group_id,
+            g.hostel_name,
+            g.app_name,
+            g.source_mode,
+            g.status AS group_status,
+            g.is_deleted AS group_is_deleted,
+            g.target_threshold,
+            gm.threshold_value AS student_threshold,
+            gm.joined_at AS entered_at,
+            CASE WHEN g.status = 'Completed' THEN g.completed_at ELSE NULL END AS left_or_ended_at,
+            COALESCE((
+              SELECT SUM(o.price)
+              FROM orders o
+              WHERE o.group_id = g.id AND o.user_id = gm.user_id AND o.status IN ('Active', 'Cancelled')
+            ), 0) AS order_amount,
+            CASE
+              WHEN u.is_deleted = 1 AND g.status = 'Open' THEN 'Removed (Deleted)'
+              WHEN u.is_blocked = 1 AND g.status = 'Open' THEN 'Removed (Blocked)'
+              WHEN g.status = 'Open' THEN 'Active in Group'
+              WHEN g.status = 'Completed' THEN 'Completed'
+              ELSE 'Group Closed'
+            END AS membership_state
+          FROM group_members gm
+          JOIN users u ON u.id = gm.user_id
+          JOIN app_groups g ON g.id = gm.group_id
+          WHERE ($1 = 0 OR gm.user_id = $1)
+
+          UNION ALL
+
+          SELECT
+            mr.user_id,
+            u.name AS student_name,
+            u.unique_id,
+            u.roll_no,
+            u.room_no,
+            u.is_blocked,
+            u.is_deleted,
+            mr.group_id,
+            mr.hostel_name,
+            mr.app_name,
+            'Manual' AS source_mode,
+            COALESCE(g.status, 'Failed') AS group_status,
+            COALESCE(g.is_deleted, 0) AS group_is_deleted,
+            COALESCE(g.target_threshold, mr.threshold_value) AS target_threshold,
+            mr.threshold_value AS student_threshold,
+            mr.created_at AS entered_at,
+            mr.expires_at AS left_or_ended_at,
+            mr.purchase_amount AS order_amount,
+            'Expired / Left' AS membership_state
+          FROM manual_requests mr
+          JOIN users u ON u.id = mr.user_id
+          LEFT JOIN app_groups g ON g.id = mr.group_id
+          WHERE mr.status = 'Failed'
+            AND mr.group_id IS NOT NULL
+            AND ($1 = 0 OR mr.user_id = $1)
+            AND NOT EXISTS (
+              SELECT 1 FROM group_members gm2
+              WHERE gm2.group_id = mr.group_id AND gm2.user_id = mr.user_id
+            )
+       ) AS history_rows
+       ORDER BY entered_at DESC, group_id DESC`,
+      [studentIdFilter]
+    ),
+    pool.query(`
+      SELECT g.*,
+        (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS members,
+        (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
+        (
+          SELECT STRING_AGG(u.name || ' (' || u.roll_no || ')', ', ' ORDER BY gm.joined_at)
+          FROM group_members gm
+          JOIN users u ON u.id = gm.user_id
+          WHERE gm.group_id = g.id
+        ) AS member_list
+      FROM app_groups g
+      ORDER BY g.id DESC
+    `),
+  ]);
+
   const users: Record<string, any>[] = usersRes.rows;
 
   const onlineCutoff = Date.now() - 1800 * 1000;
@@ -288,79 +377,6 @@ export default async function AdminPage({
       : null;
   if (!selectedStudent) studentIdFilter = 0;
 
-  const historyRes = await pool.query(
-    `SELECT * FROM (
-        SELECT
-          gm.user_id,
-          u.name AS student_name,
-          u.unique_id,
-          u.roll_no,
-          u.room_no,
-          u.is_blocked,
-          u.is_deleted,
-          g.id AS group_id,
-          g.hostel_name,
-          g.app_name,
-          g.source_mode,
-          g.status AS group_status,
-          g.is_deleted AS group_is_deleted,
-          g.target_threshold,
-          gm.threshold_value AS student_threshold,
-          gm.joined_at AS entered_at,
-          CASE WHEN g.status = 'Completed' THEN g.completed_at ELSE NULL END AS left_or_ended_at,
-          COALESCE((
-            SELECT SUM(o.price)
-            FROM orders o
-            WHERE o.group_id = g.id AND o.user_id = gm.user_id AND o.status IN ('Active', 'Cancelled')
-          ), 0) AS order_amount,
-          CASE
-            WHEN u.is_deleted = 1 AND g.status = 'Open' THEN 'Removed (Deleted)'
-            WHEN u.is_blocked = 1 AND g.status = 'Open' THEN 'Removed (Blocked)'
-            WHEN g.status = 'Open' THEN 'Active in Group'
-            WHEN g.status = 'Completed' THEN 'Completed'
-            ELSE 'Group Closed'
-          END AS membership_state
-        FROM group_members gm
-        JOIN users u ON u.id = gm.user_id
-        JOIN app_groups g ON g.id = gm.group_id
-        WHERE ($1 = 0 OR gm.user_id = $1)
-
-        UNION ALL
-
-        SELECT
-          mr.user_id,
-          u.name AS student_name,
-          u.unique_id,
-          u.roll_no,
-          u.room_no,
-          u.is_blocked,
-          u.is_deleted,
-          mr.group_id,
-          mr.hostel_name,
-          mr.app_name,
-          'Manual' AS source_mode,
-          COALESCE(g.status, 'Failed') AS group_status,
-          COALESCE(g.is_deleted, 0) AS group_is_deleted,
-          COALESCE(g.target_threshold, mr.threshold_value) AS target_threshold,
-          mr.threshold_value AS student_threshold,
-          mr.created_at AS entered_at,
-          mr.expires_at AS left_or_ended_at,
-          mr.purchase_amount AS order_amount,
-          'Expired / Left' AS membership_state
-        FROM manual_requests mr
-        JOIN users u ON u.id = mr.user_id
-        LEFT JOIN app_groups g ON g.id = mr.group_id
-        WHERE mr.status = 'Failed'
-          AND mr.group_id IS NOT NULL
-          AND ($1 = 0 OR mr.user_id = $1)
-          AND NOT EXISTS (
-            SELECT 1 FROM group_members gm2
-            WHERE gm2.group_id = mr.group_id AND gm2.user_id = mr.user_id
-          )
-     ) AS history_rows
-     ORDER BY entered_at DESC, group_id DESC`,
-    [studentIdFilter]
-  );
   const allHistoryRows: Record<string, any>[] = historyRes.rows;
 
   const filteredHistory = allHistoryRows.filter((r) => {
@@ -370,19 +386,6 @@ export default async function AdminPage({
     return true;
   });
 
-  const groupsRes = await pool.query(`
-    SELECT g.*,
-      (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS members,
-      (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
-      (
-        SELECT STRING_AGG(u.name || ' (' || u.roll_no || ')', ', ' ORDER BY gm.joined_at)
-        FROM group_members gm
-        JOIN users u ON u.id = gm.user_id
-        WHERE gm.group_id = g.id
-      ) AS member_list
-    FROM app_groups g
-    ORDER BY g.id DESC
-  `);
   const groups: Record<string, any>[] = groupsRes.rows;
 
   const openGroups = groups.filter(

@@ -23,56 +23,61 @@ export default async function DashboardPage() {
   const pool = getPool();
   const uid = session.userId;
 
-  const unreadRes = await pool.query(
-    'SELECT COUNT(*)::int AS cnt FROM notifications WHERE user_id = $1 AND is_read = 0',
-    [uid]
-  );
+  const [
+    unreadRes,
+    myGroupsRes,
+    allGroupsRes,
+    openCountRes,
+    completedCountRes,
+    ordersRes,
+  ] = await Promise.all([
+    pool.query(
+      'SELECT COUNT(*)::int AS cnt FROM notifications WHERE user_id = $1 AND is_read = 0',
+      [uid]
+    ),
+    pool.query(
+      `SELECT g.*,
+          (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS member_count,
+          (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
+          TRUE AS is_member
+       FROM app_groups g
+       WHERE g.is_deleted = 0
+         AND g.status IN ('Open', 'Completed')
+         AND EXISTS (SELECT 1 FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = $1)
+       ORDER BY g.id DESC
+       LIMIT 50`,
+      [uid]
+    ),
+    pool.query(
+      `SELECT g.*,
+          (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS member_count,
+          (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
+          EXISTS (SELECT 1 FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = $1) AS is_member
+       FROM app_groups g
+       WHERE g.is_deleted = 0
+         AND g.status IN ('Open', 'Completed')
+       ORDER BY g.id DESC
+       LIMIT 50`,
+      [uid]
+    ),
+    pool.query(
+      "SELECT COUNT(*)::int AS cnt FROM app_groups WHERE status = 'Open' AND is_deleted = 0"
+    ),
+    pool.query(
+      "SELECT COUNT(*)::int AS cnt FROM app_groups WHERE status = 'Completed' AND is_deleted = 0"
+    ),
+    pool.query(
+      `SELECT o.*, g.hostel_name, g.status AS group_status
+       FROM orders o
+       LEFT JOIN app_groups g ON g.id = o.group_id
+       WHERE o.user_id = $1
+         AND (g.id IS NULL OR g.is_deleted = 0)
+       ORDER BY o.created_at DESC
+       LIMIT 10`,
+      [uid]
+    ),
+  ]);
   const unread = Number(unreadRes.rows[0]?.cnt ?? 0);
-
-  const myGroupsRes = await pool.query(
-    `SELECT g.*,
-        (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS member_count,
-        (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
-        TRUE AS is_member
-     FROM app_groups g
-     WHERE g.is_deleted = 0
-       AND g.status IN ('Open', 'Completed')
-       AND EXISTS (SELECT 1 FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = $1)
-     ORDER BY g.id DESC
-     LIMIT 50`,
-    [uid]
-  );
-
-  const allGroupsRes = await pool.query(
-    `SELECT g.*,
-        (SELECT COUNT(*)::int FROM group_members gm WHERE gm.group_id = g.id) AS member_count,
-        (SELECT COALESCE(SUM(o.price), 0) FROM orders o WHERE o.group_id = g.id AND o.status = 'Active') AS total,
-        EXISTS (SELECT 1 FROM group_members gm2 WHERE gm2.group_id = g.id AND gm2.user_id = $1) AS is_member
-     FROM app_groups g
-     WHERE g.is_deleted = 0
-       AND g.status IN ('Open', 'Completed')
-     ORDER BY g.id DESC
-     LIMIT 50`,
-    [uid]
-  );
-
-  const openCountRes = await pool.query(
-    "SELECT COUNT(*)::int AS cnt FROM app_groups WHERE status = 'Open' AND is_deleted = 0"
-  );
-  const completedCountRes = await pool.query(
-    "SELECT COUNT(*)::int AS cnt FROM app_groups WHERE status = 'Completed' AND is_deleted = 0"
-  );
-
-  const ordersRes = await pool.query(
-    `SELECT o.*, g.hostel_name, g.status AS group_status
-     FROM orders o
-     LEFT JOIN app_groups g ON g.id = o.group_id
-     WHERE o.user_id = $1
-       AND (g.id IS NULL OR g.is_deleted = 0)
-     ORDER BY o.created_at DESC
-     LIMIT 10`,
-    [uid]
-  );
 
   const mapGroup = (g: Record<string, unknown>): GroupCardItem => {
     const total = Number(g.total ?? 0);

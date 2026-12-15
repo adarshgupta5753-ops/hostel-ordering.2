@@ -23,35 +23,51 @@ export default async function GroupsPage() {
   const pool = getPool();
   const uid = session.userId;
 
-  const groupsRes = await pool.query(
-    `SELECT g.*,
-        (SELECT COUNT(*)::int FROM group_members gm2 JOIN users u2 ON u2.id = gm2.user_id WHERE gm2.group_id = g.id AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS members,
-        (SELECT COALESCE(SUM(o.price), 0) FROM orders o JOIN users u2 ON u2.id = o.user_id WHERE o.group_id = g.id AND o.status = 'Active' AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS total
-     FROM group_members gm
-     JOIN app_groups g ON g.id = gm.group_id
-     WHERE gm.user_id = $1 AND g.is_deleted = 0
-     ORDER BY g.id DESC`,
-    [uid]
-  );
+  const [groupsRes, failedRes] = await Promise.all([
+    pool.query(
+      `SELECT g.*,
+          (SELECT COUNT(*)::int FROM group_members gm2 JOIN users u2 ON u2.id = gm2.user_id WHERE gm2.group_id = g.id AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS members,
+          (SELECT COALESCE(SUM(o.price), 0) FROM orders o JOIN users u2 ON u2.id = o.user_id WHERE o.group_id = g.id AND o.status = 'Active' AND (g.status <> 'Open' OR (u2.is_blocked = 0 AND u2.is_deleted = 0))) AS total
+       FROM group_members gm
+       JOIN app_groups g ON g.id = gm.group_id
+       WHERE gm.user_id = $1 AND g.is_deleted = 0
+       ORDER BY g.id DESC`,
+      [uid]
+    ),
+    pool.query(
+      `SELECT r.*, u.name
+       FROM manual_requests r
+       JOIN users u ON u.id = r.user_id
+       WHERE r.user_id = $1 AND r.status = 'Failed'
+       ORDER BY r.created_at DESC`,
+      [uid]
+    ),
+  ]);
 
-  const groups: Record<string, any>[] = await Promise.all(
-    groupsRes.rows.map(async (g: Record<string, any>) => {
-      const mRes = await pool.query(
-        'SELECT u.name, u.roll_no FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0 ORDER BY u.name',
-        [g.id]
-      );
-      const memberLabels = mRes.rows.map((x: Record<string, any>) => `${x.name} (${x.roll_no})`);
-      return { ...g, memberLabels };
+  const groupIds = groupsRes.rows.map((g: Record<string, any>) => Number(g.id));
+  const membersMap = new Map<number, string[]>();
+  if (groupIds.length > 0) {
+    const mRes = await pool.query(
+      `SELECT gm.group_id, u.name, u.roll_no
+       FROM group_members gm
+       JOIN users u ON u.id = gm.user_id
+       WHERE gm.group_id = ANY($1::int[]) AND u.is_blocked = 0 AND u.is_deleted = 0
+       ORDER BY u.name`,
+      [groupIds]
+    );
+    for (const row of mRes.rows as Record<string, any>[]) {
+      const gid = Number(row.group_id);
+      const list = membersMap.get(gid) ?? [];
+      list.push(`${row.name} (${row.roll_no})`);
+      membersMap.set(gid, list);
+    }
+  }
+
+  const groups: Record<string, any>[] = groupsRes.rows.map(
+    (g: Record<string, any>) => ({
+      ...g,
+      memberLabels: membersMap.get(Number(g.id)) ?? [],
     })
-  );
-
-  const failedRes = await pool.query(
-    `SELECT r.*, u.name
-     FROM manual_requests r
-     JOIN users u ON u.id = r.user_id
-     WHERE r.user_id = $1 AND r.status = 'Failed'
-     ORDER BY r.created_at DESC`,
-    [uid]
   );
 
   return (
