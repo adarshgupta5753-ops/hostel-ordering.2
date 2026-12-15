@@ -177,13 +177,8 @@ export async function requireLogin(): Promise<SessionData> {
   );
   const u = res.rows[0];
   if (!u || u.is_deleted || Number(u.is_blocked) === 1) {
-    await clearSessionCookie();
-    const msg =
-      !u || u.is_deleted
-        ? 'Your account has been deleted by the admin.'
-        : 'Your account has been blocked by the admin.';
-    await setFlash(msg, 'error');
-    redirect('/login');
+    const reason = !u || u.is_deleted ? 'deleted' : 'blocked';
+    redirect(`/api/session-invalid?reason=${reason}`);
   }
   return {
     userId: Number(u.id),

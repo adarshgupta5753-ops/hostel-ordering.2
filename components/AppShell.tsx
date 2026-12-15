@@ -22,58 +22,66 @@ export default async function AppShell({
   let unread = 0;
   let popupNotifications: PopupNotif[] = [];
   let orderBlocked = false;
+  let validSession = Boolean(session);
 
-  if (session && !session.isAdmin) {
+  if (session) {
     try {
       await ensureSchema();
       const pool = getPool();
 
-      const [ps, s, uRes] = await Promise.all([
-        pool.query(
-          `SELECT n.id, n.title, n.message, n.group_id
-           FROM notifications n
-           LEFT JOIN app_groups g ON g.id = n.group_id
-           WHERE n.user_id = $1 AND n.popup_seen_at IS NULL AND (g.id IS NULL OR g.is_deleted = 0)
-           ORDER BY n.created_at`,
-          [session.userId]
-        ),
-        pool.query(
-          `SELECT COUNT(*)::int AS cnt
-           FROM notifications n
-           LEFT JOIN app_groups g ON g.id = n.group_id
-           WHERE n.user_id = $1 AND n.is_read = 0 AND (g.id IS NULL OR g.is_deleted = 0)`,
-          [session.userId]
-        ),
-        pool.query('SELECT is_blocked FROM users WHERE id = $1', [
-          session.userId,
-        ]),
-      ]);
+      if (!session.isAdmin) {
+        const [ps, s, uRes] = await Promise.all([
+          pool.query(
+            `SELECT n.id, n.title, n.message, n.group_id
+             FROM notifications n
+             LEFT JOIN app_groups g ON g.id = n.group_id
+             WHERE n.user_id = $1 AND n.popup_seen_at IS NULL AND (g.id IS NULL OR g.is_deleted = 0)
+             ORDER BY n.created_at`,
+            [session.userId]
+          ),
+          pool.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM notifications n
+             LEFT JOIN app_groups g ON g.id = n.group_id
+             WHERE n.user_id = $1 AND n.is_read = 0 AND (g.id IS NULL OR g.is_deleted = 0)`,
+            [session.userId]
+          ),
+          pool.query(
+            'SELECT is_blocked, is_deleted FROM users WHERE id = $1',
+            [session.userId]
+          ),
+        ]);
 
-      orderBlocked = Number(uRes.rows[0]?.is_blocked ?? 0) === 2;
+        const u = uRes.rows[0];
+        if (!u || u.is_deleted || Number(u.is_blocked) === 1) {
+          validSession = false;
+        } else {
+          orderBlocked = Number(u.is_blocked ?? 0) === 2;
+          popupNotifications = ps.rows.map((r: Record<string, any>) => ({
+            id: Number(r.id),
+            title: String(r.title),
+            message: String(r.message),
+            group_id: r.group_id ? Number(r.group_id) : null,
+          }));
 
-      popupNotifications = ps.rows.map((r: Record<string, any>) => ({
-        id: Number(r.id),
-        title: String(r.title),
-        message: String(r.message),
-        group_id: r.group_id ? Number(r.group_id) : null,
-      }));
+          if (popupNotifications.length > 0) {
+            const ids = popupNotifications.map((p) => p.id);
+            await pool.query(
+              'UPDATE notifications SET popup_seen_at = NOW() WHERE id = ANY($1::int[]) AND user_id = $2',
+              [ids, session.userId]
+            );
+          }
 
-      if (popupNotifications.length > 0) {
-        const ids = popupNotifications.map((p) => p.id);
-        await pool.query(
-          'UPDATE notifications SET popup_seen_at = NOW() WHERE id = ANY($1::int[]) AND user_id = $2',
-          [ids, session.userId]
-        );
+          unread = Number(s.rows[0]?.cnt ?? 0);
+        }
       }
-
-      unread = Number(s.rows[0]?.cnt ?? 0);
     } catch {
       // ignore if DB not ready on auth pages
     }
   }
 
-  const isLoggedIn = Boolean(session);
-  const isAdmin = Boolean(session?.isAdmin);
+  const isLoggedIn = validSession;
+  const isAdmin = validSession && Boolean(session?.isAdmin);
 
   return (
     <>
