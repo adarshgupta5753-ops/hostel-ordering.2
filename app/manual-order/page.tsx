@@ -228,8 +228,8 @@ export default async function ManualOrderPage() {
      ORDER BY g.id DESC`
   );
 
-  const openGroups = await Promise.all(
-    openRes.rows.map(async (g) => {
+  const openGroups: Record<string, any>[] = await Promise.all(
+    openRes.rows.map(async (g: Record<string, any>) => {
       const mRes = await pool.query(
         `SELECT u.id AS user_id, u.name, u.roll_no, u.room_no, gm.threshold_value,
                 COALESCE(SUM(o.price), 0) AS purchase,

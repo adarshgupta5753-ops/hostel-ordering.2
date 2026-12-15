@@ -169,7 +169,7 @@ export default async function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {ordersRes.rows.map((o) => (
+                {ordersRes.rows.map((o: Record<string, any>) => (
                   <tr key={o.id}>
                     <td data-label="Hostel">{o.hostel_name ?? '-'}</td>
                     <td data-label="App">{o.app_name}</td>

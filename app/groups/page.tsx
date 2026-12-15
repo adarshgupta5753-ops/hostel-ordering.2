@@ -34,8 +34,8 @@ export default async function GroupsPage() {
     [uid]
   );
 
-  const groups = await Promise.all(
-    groupsRes.rows.map(async (g) => {
+  const groups: Record<string, any>[] = await Promise.all(
+    groupsRes.rows.map(async (g: Record<string, any>) => {
       const mRes = await pool.query(
         'SELECT u.name, u.roll_no FROM group_members gm JOIN users u ON u.id = gm.user_id WHERE gm.group_id = $1 AND u.is_blocked = 0 AND u.is_deleted = 0 ORDER BY u.name',
         [g.id]
@@ -129,7 +129,7 @@ export default async function GroupsPage() {
 
       <h2>Expired / Failed Listings</h2>
       {failedRes.rows.length > 0 ? (
-        failedRes.rows.map((r) => (
+        failedRes.rows.map((r: Record<string, any>) => (
           <div className="card" key={r.id}>
             <div className="badges">
               <span className="badge badge-failed">Failed</span>

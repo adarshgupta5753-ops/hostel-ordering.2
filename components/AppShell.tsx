@@ -36,7 +36,7 @@ export default async function AppShell({
          ORDER BY n.created_at`,
         [session.userId]
       );
-      popupNotifications = ps.rows.map((r) => ({
+      popupNotifications = ps.rows.map((r: Record<string, any>) => ({
         id: Number(r.id),
         title: String(r.title),
         message: String(r.message),
